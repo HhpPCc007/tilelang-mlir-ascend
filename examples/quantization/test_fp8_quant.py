@@ -81,3 +81,43 @@ def test_block_scale_order(npu):
     x[-1, 0] = 1792
     x[-1, -1] = -3584
     check(FP8QuantPerBlockFwdOp(), x)
+
+
+def test_fp8_encoding_boundaries():
+    from .fp8_quant import _encode_e4m3fn
+
+    levels = torch.arange(127, dtype=torch.uint8).view(torch.float8_e4m3fn).float()
+    mid = (levels[1:] + levels[:-1]) / 2
+    values = torch.cat(
+        [
+            levels,
+            mid,
+            torch.nextafter(mid, levels[:-1]),
+            torch.nextafter(mid, levels[1:]),
+            torch.tensor([float("nan")]),
+        ]
+    )
+    x = torch.stack([values, -values]).T
+    expected = x.to(torch.float8_e4m3fn).view(torch.uint8)
+    assert torch.equal(_encode_e4m3fn(x).view(torch.uint8), expected)
+
+
+def test_unsupported_fp8_cast(monkeypatch):
+    from .fp8_quant import _to_fp8
+
+    original = torch.Tensor.to
+    x = torch.randn(13, 7)
+    expected = x.to(torch.float8_e4m3fn).view(torch.uint8)
+    message = "Float8_e4m3fn has not been supported"
+
+    def reject(self, *args, **kwargs):
+        if args == (torch.float8_e4m3fn,):
+            raise RuntimeError(message)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(torch.Tensor, "to", reject)
+    assert torch.equal(_to_fp8(x).view(torch.uint8), expected)
+    assert _to_fp8(x[:0]).shape == (0, 7)
+    message = "out of memory"
+    with pytest.raises(RuntimeError, match=message):
+        _to_fp8(x)

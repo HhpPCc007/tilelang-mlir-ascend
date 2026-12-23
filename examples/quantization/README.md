@@ -102,6 +102,9 @@ The family modules own the tensor layouts and public input constraints.
 
 PyTorch on the device handles group packing, cross-chunk reduction, scale
 preparation, smoothing, signed nibble assembly and the final E4M3FN cast.
+If the device rejects the native E4M3FN cast, the FP8 operators pack
+the same bytes on device using round-to-nearest-even and reinterpret
+the bytes as E4M3FN. Other runtime errors propagate to the caller.
 Host references in `reference.py` are used only by tests. Tests in
 `test_grouping.py` replace the three primitives locally with host operations
 to exercise dispatch on small inputs. The operators have no CPU fallback.

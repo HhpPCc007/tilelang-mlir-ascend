@@ -38,6 +38,9 @@ def compare(name, actual, expected, *, manifest=False):
             "INT4"
         ):
             allowance = int(manifest and os.getenv("TILEOPS_STRICT_CODES") != "1")
+            if got.dtype == torch.float8_e4m3fn:
+                # Transfer bytes without requiring an FP8 copy kernel on A3.
+                got = got.view(torch.uint8).cpu().view(torch.float8_e4m3fn)
             check_codes(got.cpu(), ref, allowance)
         elif (
             got.dtype == torch.float32
