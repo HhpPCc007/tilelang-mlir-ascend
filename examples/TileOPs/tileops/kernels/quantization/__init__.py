@@ -44,6 +44,34 @@ def _apply(builder, args, *tensors):
     return tuple(torch.cat(parts) for parts in zip(*results, strict=True))
 
 
+def _int8_operands(groups, peak, scale):
+    """Keep a subnormal scale out of floating-point division on flush-to-zero devices."""
+    minimum = torch.finfo(torch.float32).tiny
+    tiny = peak < 127 * minimum
+    if not tiny.any().item():
+        return groups, scale, scale
+
+    # Work in units of the least positive FP32 value (2**-149). The largest
+    # magnitude in these rows is less than 127 * 2**23 units, within int32.
+    # Read subnormals through their bits even if extrema were flushed to zero.
+    rows = groups[tiny].contiguous()
+    bits = rows.view(torch.int32)
+    mag = torch.bitwise_and(bits, 0x7FFFFFFF)
+    units = torch.where(mag < 2**23, mag.float(), (rows.abs() * 2.0**126) * 2.0**23)
+    maxima = units.amax(1).to(torch.int32)
+    # An odd denominator cannot produce exact half ties for integer numerators.
+    rounded = torch.div(maxima + 63, 127, rounding_mode="floor")
+    # A zero scale from underflow saturates nonzero inputs; an all-zero row
+    # retains scale 1 and codes 0. Never send 0/0 to the vector kernel.
+    divisor = scale.clone()
+    divisor[tiny] = torch.where(rounded > 0, rounded.float(), 1.0 / 256)
+    adjusted = groups.clone()
+    adjusted[tiny] = torch.where(bits < 0, -units, units)
+    scale_bits = scale.view(torch.int32).clone()
+    scale_bits[tiny] = torch.where(maxima == 0, 0x3F800000, rounded)
+    return adjusted, divisor, scale_bits.view(torch.float32)
+
+
 class GroupKernel(Kernel):
     """One scale per logical group, independent of the number of UB chunks."""
 
@@ -81,7 +109,12 @@ class GroupKernel(Kernel):
             scale = peak.clamp_min(1e-4) / 448
         else:
             scale = torch.where(peak > 0, peak / (127 if mode == "int8" else 448), 1.0)
-        factors = expand(scale)
+        divisor = scale
+        if mode == "int8":
+            adjusted, divisor, scale = _int8_operands(groups, peak, scale)
+            if adjusted is not groups:
+                x, _ = _chunks(adjusted)
+        factors = expand(divisor)
         bits = 8 if mode == "int8" else 0
         q = restore(_apply(vector.encode, (bits,), x, factors, factors))
         return q, scale
