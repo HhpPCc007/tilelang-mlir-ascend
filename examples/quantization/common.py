@@ -1,9 +1,10 @@
 """Grouped NPUIR quantization with device-side PyTorch for cross-tile operations."""
 
+import os
+from contextlib import contextmanager
+
 import torch
 import torch.nn.functional as F
-
-from tileops.kernels import Kernel
 
 
 def _chunks(groups, asymmetric=False):
@@ -72,13 +73,38 @@ def _int8_operands(groups, peak, scale):
     return adjusted, divisor, scale_bits.view(torch.float32)
 
 
-class GroupKernel(Kernel):
+@contextmanager
+def developer_mode():
+    """Scope the three JIT mode reads to a single invocation."""
+    key = "TILELANG_ASCEND_MODE"
+    previous = os.environ.get(key)
+    os.environ[key] = "Developer"
+    try:
+        yield
+    finally:
+        if previous is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = previous
+
+
+class GroupKernel:
     """One scale per logical group, independent of the number of UB chunks."""
 
-    ascend_mode = "Developer"
+    def __call__(self, groups, mode, scale=None):
+        with developer_mode():
+            return self.forward(groups, mode, scale)
+
+    @staticmethod
+    def _backend(groups):
+        if groups.device.type != "npu":
+            raise ValueError("nonempty inputs require an Ascend NPU")
+        from . import vector
+
+        return vector
 
     def forward(self, groups, mode, scale=None):
-        from . import vector
+        vector = self._backend(groups)
 
         count, length = groups.shape
         x, repeats = _chunks(groups, mode == "int4")
