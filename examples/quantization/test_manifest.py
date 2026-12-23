@@ -8,6 +8,14 @@ from dataclasses import replace
 import pytest
 import torch
 
+if __name__ == "__main__":
+    if __package__:
+        from ._test_runner import run_file
+    else:
+        from _test_runner import run_file
+
+    raise SystemExit(run_file(__file__))
+
 from . import __all__ as public_ops
 from .reference import reference
 from .verification import check, compare

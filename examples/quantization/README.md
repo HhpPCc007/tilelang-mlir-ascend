@@ -127,6 +127,20 @@ For host-only checks, unset `QUANT_REQUIRE_NPU` and run the same suite.
 Device cases skip when no NPU is visible. Those skips do not count as
 a successful hardware validation.
 
+## Standalone entry points
+
+The example runner launches Python files directly. Test and benchmark
+scripts invoke pytest on their own file and forward command-line options.
+Running the report without arguments reads the manifest and prints usage.
+The two-argument JSONL export remains available in script and module mode.
+
+```bash
+# From the repository root, using an installed NPUIR wheel
+python examples/run_all.py --sequential --filter quantization/
+python examples/quantization/test_manifest.py -k test_smoke
+python examples/quantization/report.py --help
+```
+
 ## Benchmarking
 
 Run the benchmark file explicitly. Choose fresh output paths for each run.

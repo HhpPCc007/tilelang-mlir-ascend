@@ -5,6 +5,14 @@ import os
 import pytest
 import torch
 
+if __name__ == "__main__":
+    if __package__:
+        from ._test_runner import run_file
+    else:
+        from _test_runner import run_file
+
+    raise SystemExit(run_file(__file__))
+
 from . import INT8QuantPerBlockFwdOp, INT8QuantPerChannelFwdOp, INT8QuantPerTensorFwdOp
 from .common import _apply, _broadcast, _chunks, _int8_operands, developer_mode
 from .int8_quant import Granularity, MatrixLayout

@@ -3,6 +3,14 @@
 import pytest
 import torch
 
+if __name__ == "__main__":
+    if __package__:
+        from ._test_runner import run_file
+    else:
+        from _test_runner import run_file
+
+    raise SystemExit(run_file(__file__))
+
 from . import FP8QuantFwdOp, FP8QuantPerBlockFwdOp
 from .fp8_quant import block_shape, merge_tiles, split_tiles
 from .reference import reference

@@ -4,10 +4,15 @@ import argparse
 import csv
 import json
 import math
+import sys
 from pathlib import Path
 from statistics import median
 
-from .workloads import load_cases
+if __package__:
+    from .workloads import load_cases
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from quantization.workloads import load_cases
 
 
 def read_records(path: Path):
@@ -86,6 +91,14 @@ def export(source: Path, destination: Path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    if len(sys.argv) == 1:
+        # The examples runner invokes each entry point without a result file.
+        cases = load_cases()
+        print(
+            f"Manifest: {len(cases)} cases across {len({case.name for case in cases})} operators"
+        )
+        parser.print_help()
+        return
     parser.add_argument(
         "source", type=Path, help="JSONL from one complete benchmark run"
     )

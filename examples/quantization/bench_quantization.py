@@ -14,6 +14,14 @@ from time import perf_counter
 import pytest
 import torch
 
+if __name__ == "__main__":
+    if __package__:
+        from ._test_runner import run_file
+    else:
+        from _test_runner import run_file
+
+    raise SystemExit(run_file(__file__))
+
 from .workloads import Case, load_cases
 
 WARMUPS = 3
